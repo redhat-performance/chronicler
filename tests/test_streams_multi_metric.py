@@ -30,7 +30,7 @@ def test_streams_extracts_all_four_primary_metrics(result_dir):
     # Run has two array sizes (16384k, 32768k) for averaging
     csv = """# STREAM Benchmark Results
 # Optimization level: O2
-Array sizes,16384k,32768k,Start_Date,End_Date
+Array_sizes,16384k,32768k,Start_Date,End_Date
 Copy,100000.5,110000.7,2026-02-04T00:00:00Z,2026-02-04T00:01:00Z
 Scale,95000.3,105000.4,2026-02-04T00:00:00Z,2026-02-04T00:01:00Z
 Add,90000.8,100000.2,2026-02-04T00:00:00Z,2026-02-04T00:01:00Z
@@ -91,7 +91,7 @@ def test_streams_handles_single_array_size(result_dir):
     """
     csv = """# STREAM Benchmark Results
 # Optimization level: O3
-Array sizes,266240k,Start_Date,End_Date
+Array_sizes,266240k,Start_Date,End_Date
 Copy,120000.0,2026-02-04T00:00:00Z,2026-02-04T00:01:00Z
 Scale,115000.0,2026-02-04T00:00:00Z,2026-02-04T00:01:00Z
 Add,110000.0,2026-02-04T00:00:00Z,2026-02-04T00:01:00Z
@@ -129,14 +129,14 @@ def test_streams_handles_multiple_runs(result_dir):
     """
     csv = """# STREAM Benchmark Results
 # Optimization level: O2
-Array sizes,16384k,Start_Date,End_Date
+Array_sizes,16384k,Start_Date,End_Date
 Copy,100000.0,2026-02-04T00:00:00Z,2026-02-04T00:01:00Z
 Scale,95000.0,2026-02-04T00:00:00Z,2026-02-04T00:01:00Z
 Add,90000.0,2026-02-04T00:00:00Z,2026-02-04T00:01:00Z
 Triad,85000.0,2026-02-04T00:00:00Z,2026-02-04T00:01:00Z
 
 # Optimization level: O3
-Array sizes,16384k,Start_Date,End_Date
+Array_sizes,16384k,Start_Date,End_Date
 Copy,110000.0,2026-02-04T00:02:00Z,2026-02-04T00:03:00Z
 Scale,105000.0,2026-02-04T00:02:00Z,2026-02-04T00:03:00Z
 Add,100000.0,2026-02-04T00:02:00Z,2026-02-04T00:03:00Z

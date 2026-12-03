@@ -244,7 +244,7 @@ class StreamsProcessor(BaseProcessor):
                 continue
 
             # Parse array sizes line (comma-delimited with Start_Date, End_Date)
-            if line_stripped.startswith("Array sizes"):
+            if line_stripped.startswith("Array_sizes"):
                 if "," in line_stripped:
                     tokens = [t.strip() for t in line_stripped.split(",")]
                     if len(tokens) >= 3 and tokens[-2] == "Start_Date" and tokens[-1] == "End_Date":

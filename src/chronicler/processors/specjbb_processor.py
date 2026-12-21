@@ -393,11 +393,15 @@ class SpecJBBProcessor(BaseProcessor):
         overall_stats: Optional[StatisticalSummary]
     ) -> Optional[List[PrimaryMetric]]:
         """
-        Extract Critical-jOPS and Max-jOPS as coequal primary metrics.
+        Extract Overall-Score and Peak-Throughput as coequal primary metrics.
 
-        SpecJBB is a multi-metric benchmark reporting two key throughput metrics:
-        - Critical-jOPS: overall_score_bops from detailed .txt file (if available)
-        - Max-jOPS: peak_throughput_bops from CSV warehouse configurations
+        SpecJBB (SPECjbb2005) is a multi-metric benchmark reporting two key throughput metrics:
+        - Overall-Score: overall_score_bops from detailed .txt file (if available)
+          (the "SPECjbb2005 bops = N" value from the raw report)
+        - Peak-Throughput: peak_throughput_bops from CSV warehouse configurations
+
+        Note: Critical-jOPS and Max-jOPS are SPECjbb2015 metrics and must not be
+        emitted for SPECjbb2005 results (see issue #68).
 
         Both metrics are important for Java performance characterization.
 
@@ -422,21 +426,21 @@ class SpecJBBProcessor(BaseProcessor):
         # Build list of primary metrics (only include metrics with data)
         primary_metrics = []
 
-        # Critical-jOPS from overall_score_bops (from .txt file)
+        # Overall-Score from overall_score_bops (from .txt file)
         if 'overall_score_bops' in metrics and metrics['overall_score_bops'] is not None:
             primary_metrics.append(
                 PrimaryMetric(
-                    name='Critical-jOPS',
+                    name='Overall-Score',
                     value=float(metrics['overall_score_bops']),
                     unit='Bops'
                 )
             )
 
-        # Max-jOPS from peak_throughput_bops (from CSV)
+        # Peak-Throughput from peak_throughput_bops (from CSV)
         if 'peak_throughput_bops' in metrics and metrics['peak_throughput_bops'] is not None:
             primary_metrics.append(
                 PrimaryMetric(
-                    name='Max-jOPS',
+                    name='Peak-Throughput',
                     value=float(metrics['peak_throughput_bops']),
                     unit='Bops'
                 )

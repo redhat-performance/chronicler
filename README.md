@@ -157,6 +157,17 @@ Tests Processed:
   - And more...
 ```
 
+### Per-run log files
+
+Each CLI run writes a UTF-8 DEBUG log file (including full tracebacks, the Chronicler/Python version, CLI arguments, resolved config path, and processing summary — never config credentials) alongside normal console output, and prints `Log file: /path/to/...` as the final line.
+
+Precedence:
+1. `--no-log-file` — disable file logging (console only).
+2. `--log-file PATH` — write to an exact file path.
+3. `--log-dir DIR` — write `chronicler_<YYYYmmddTHHMMSSZ>_<pid>.log` inside `DIR`.
+4. `CHRONICLER_LOG_DIR` — environment variable equivalent of `--log-dir`.
+5. **Default:** `$XDG_STATE_HOME/chronicler/logs/` (falling back to `~/.local/state/chronicler/logs/`). Old log files are not rotated automatically, so prune this directory periodically if needed.
+
 ---
 
 ## Running with a Container
@@ -179,10 +190,11 @@ vim /path/to/your/config.yaml   # Add your credentials
 Mount your config file and your benchmark results directory into the container, then pass the same CLI flags as the local invocation:
 
 ```bash
-# Podman — export to OpenSearch
+# Podman — export to OpenSearch and persist per-run logs
 podman run --rm \
     -v /path/to/your/config.yaml:/config/config.yaml:z \
     -v /path/to/results:/results:z \
+    -v /path/to/logs:/logs:z \
     quay.io/zathras/chronicler \
     --input /results \
     --opensearch

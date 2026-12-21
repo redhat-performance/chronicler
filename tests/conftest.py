@@ -14,6 +14,13 @@ import pytest
 from chronicler.processors.base_processor import ProcessorError
 
 
+@pytest.fixture(autouse=True)
+def _isolate_chronicler_log_state(tmp_path, monkeypatch):
+    """Prevent CLI tests from writing per-run log files into the real user home directory."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg_state"))
+    monkeypatch.delenv("CHRONICLER_LOG_DIR", raising=False)
+
+
 @pytest.fixture
 def result_dir(tmp_path):
     """A temporary directory that exists, suitable as processor result_directory."""

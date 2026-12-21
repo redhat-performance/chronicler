@@ -14,6 +14,19 @@ import pytest
 from chronicler.processors.base_processor import ProcessorError
 
 
+@pytest.fixture(autouse=True)
+def isolate_log_state_dir(tmp_path, monkeypatch):
+    """
+    Keep per-run log files (issue #73) out of the real home directory.
+
+    Every run of the CLI writes a log to $XDG_STATE_HOME/chronicler/logs by
+    default; point XDG_STATE_HOME (and HOME as a fallback) at a tmp dir so
+    tests never touch ~/.local/state.
+    """
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+
 @pytest.fixture
 def result_dir(tmp_path):
     """A temporary directory that exists, suitable as processor result_directory."""

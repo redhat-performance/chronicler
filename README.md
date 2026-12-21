@@ -159,6 +159,56 @@ Tests Processed:
 
 ---
 
+## Log Files
+
+Every run writes a per-run log file in addition to the console output. The
+file always captures DEBUG-level records, so full tracebacks for failed
+results are kept even without `--verbose`. The last line of stdout tells you
+where the log went:
+
+```
+Log file: /home/you/.local/state/chronicler/logs/chronicler_20251107T020034Z_12345.log
+```
+
+The file starts with the Chronicler and Python versions, the command line,
+and the resolved config path (never config contents, since they contain
+credentials), and ends with the full processing summary.
+
+### Controlling the log location
+
+In order of precedence:
+
+1. `--log-file PATH` — an exact file path
+2. `--log-dir DIR` — a directory; the file is named
+   `chronicler_<YYYYmmddTHHMMSSZ>_<pid>.log` (UTC)
+3. `CHRONICLER_LOG_DIR` environment variable — same as `--log-dir`
+4. Default: `$XDG_STATE_HOME/chronicler/logs/`, falling back to
+   `~/.local/state/chronicler/logs/` when `XDG_STATE_HOME` is unset or empty
+
+Use `--no-log-file` to disable file logging entirely (overrides all of the
+above). If the log location cannot be opened, Chronicler prints a warning and
+continues with console-only logging.
+
+```bash
+# Explicit file
+python3 -m chronicler.run_postprocessing --input /path/to/results \
+    --opensearch --log-file /tmp/chronicler_run.log
+
+# Directory (created if missing)
+python3 -m chronicler.run_postprocessing --input /path/to/results \
+    --opensearch --log-dir /var/log/chronicler
+
+# Disable
+python3 -m chronicler.run_postprocessing --input /path/to/results \
+    --opensearch --no-log-file
+```
+
+> **Note:** old logs pile up over time. Chronicler does not prune them;
+> clean `$XDG_STATE_HOME/chronicler/logs/` (or your custom directory) as
+> needed.
+
+---
+
 ## Running with a Container
 
 Use this path when you prefer not to install Chronicler with pip locally. The image includes the CLI entrypoint; you still provide a config file and mount your result directories.
@@ -202,7 +252,19 @@ podman run --rm \
     quay.io/zathras/chronicler \
     --input /results \
     --output-json /output
+
+# Keep the per-run log file on the host
+podman run --rm \
+    -v /path/to/results:/results:z \
+    -v /path/to/logs:/logs:z \
+    quay.io/zathras/chronicler \
+    --input /results \
+    --opensearch
 ```
+
+> **Note:** The container sets `CHRONICLER_LOG_DIR=/logs`, so per-run log
+> files land in the mounted `/logs` volume. Without the mount, the log is
+> written inside the container and lost when it exits (`--rm`).
 
 > **Note:** The `:z` flag on volume mounts is required by SELinux on Fedora/RHEL hosts. Omit it on other platforms.
 

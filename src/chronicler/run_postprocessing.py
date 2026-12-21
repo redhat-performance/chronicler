@@ -22,14 +22,16 @@ Usage:
 
 import argparse
 import logging
+import os
 import sys
 
 from .config_discovery import resolve_export_config_path
+from . import version_banner
 import traceback
 import yaml
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional, Any
-from datetime import datetime
+from datetime import datetime, timezone
 
 # Import all processors
 from .processors.coremark_processor import CoreMarkProcessor
@@ -57,6 +59,75 @@ from .exporters.horreum_exporter import HorreumExporter
 
 
 logger = logging.getLogger(__name__)
+
+
+def _auto_log_path(log_dir: Path) -> Path:
+    """Build chronicler_<UTC timestamp>_<pid>.log inside log_dir."""
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return log_dir / f"chronicler_{timestamp}_{os.getpid()}.log"
+
+
+def setup_file_logging(log_path: Optional[Path]) -> Optional[logging.Handler]:
+    """
+    Attach a DEBUG-level file handler to the root logger.
+
+    The file always captures DEBUG records (including tracebacks), while the
+    console handler keeps its own level. Returns the handler, or None when
+    log_path is None or the file cannot be opened (a warning is logged and
+    the run continues with console-only logging).
+    """
+    if log_path is None:
+        return None
+
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
+    except OSError as e:
+        logger.warning(
+            "Could not open log file %s: %s. Continuing without file logging.",
+            log_path,
+            e,
+        )
+        return None
+
+    handler.setLevel(logging.DEBUG)
+    handler.setFormatter(
+        logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+    )
+    logging.getLogger().addHandler(handler)
+    return handler
+
+
+def resolve_log_path(args: argparse.Namespace) -> Optional[Path]:
+    """
+    Decide where this run's log file goes.
+
+    Precedence (issue #73):
+      1. --no-log-file: no log file
+      2. --log-file PATH: exact file path
+      3. --log-dir DIR: directory for an auto-generated filename
+      4. CHRONICLER_LOG_DIR env var: same as --log-dir
+      5. Default: $XDG_STATE_HOME/chronicler/logs (or
+         ~/.local/state/chronicler/logs), auto-generated filename
+    """
+    if getattr(args, "no_log_file", False):
+        return None
+
+    log_file = getattr(args, "log_file", None)
+    if log_file is not None:
+        return Path(log_file)
+
+    log_dir = getattr(args, "log_dir", None)
+    if log_dir is None:
+        env_dir = os.environ.get("CHRONICLER_LOG_DIR", "")
+        if env_dir:
+            log_dir = Path(env_dir)
+        else:
+            xdg_state = os.environ.get("XDG_STATE_HOME", "")
+            state_base = Path(xdg_state) if xdg_state else Path.home() / ".local" / "state"
+            log_dir = state_base / "chronicler" / "logs"
+
+    return _auto_log_path(Path(log_dir))
 
 
 # Processor registry - maps test names to processor classes
@@ -526,14 +597,45 @@ Examples:
         help='Enable verbose logging'
     )
 
+    parser.add_argument(
+        '--log-file',
+        type=Path,
+        metavar='PATH',
+        help='Write a per-run log file at PATH (always captures DEBUG records)'
+    )
+
+    parser.add_argument(
+        '--log-dir',
+        type=Path,
+        metavar='DIR',
+        help='Directory for the per-run log file (default: $CHRONICLER_LOG_DIR, '
+             'then $XDG_STATE_HOME/chronicler/logs)'
+    )
+
+    parser.add_argument(
+        '--no-log-file',
+        action='store_true',
+        help='Disable the per-run log file (overrides --log-file/--log-dir/CHRONICLER_LOG_DIR)'
+    )
+
     args = parser.parse_args()
 
     # Configure logging (only when run as CLI, not at import time)
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(logging.DEBUG if args.verbose else logging.INFO)
     logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
+        level=logging.DEBUG,  # root passes everything; handlers filter per-stream
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        handlers=[console_handler],
         force=True
     )
+
+    # Per-run log file (issue #73): always DEBUG, in addition to the console.
+    log_path = resolve_log_path(args)
+    file_handler = setup_file_logging(log_path)
+    if file_handler is not None:
+        logger.debug(version_banner())
+        logger.debug("Command line: %s", sys.argv)
 
     # Validate input
     if not args.input.exists():
@@ -563,6 +665,8 @@ Examples:
             config_provenance,
         )
     config = load_config(config_path if config_path is not None else args.config)
+    if file_handler is not None and config_path is not None:
+        logger.debug("Resolved config path: %s (source: %s)", config_path, config_provenance)
 
     # Check if at least one export method is specified
     if not args.opensearch and not args.horreum and not args.output_json:
@@ -601,6 +705,10 @@ Examples:
 
     # Print summary
     print(stats.get_summary())
+    if file_handler is not None:
+        # Keep the full summary in the log file; DEBUG keeps the console clean.
+        logger.debug(stats.get_summary())
+        print(f"Log file: {log_path.resolve()}")
 
     # Exit with appropriate code
     if stats.failed > 0:

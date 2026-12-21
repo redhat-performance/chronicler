@@ -22,8 +22,10 @@ Usage:
 
 import argparse
 import logging
+import platform
 import sys
 
+from . import __version__
 from .config_discovery import resolve_export_config_path
 import traceback
 import yaml
@@ -57,6 +59,15 @@ from .exporters.horreum_exporter import HorreumExporter
 
 
 logger = logging.getLogger(__name__)
+
+
+def version_banner() -> str:
+    """One-line banner identifying this Chronicler build and its Python.
+
+    Shared by the startup log line (and, later, the per-run log file in #73)
+    so the version is reported identically everywhere.
+    """
+    return f"Chronicler {__version__} (Python {platform.python_version()})"
 
 
 # Processor registry - maps test names to processor classes
@@ -132,6 +143,7 @@ class ProcessingStats:
             "=" * 70,
             "PROCESSING SUMMARY",
             "=" * 70,
+            f"Chronicler version: {__version__}",
             f"Total: {self.total}",
             f"Successful: {self.successful}",
             f"Failed: {self.failed}",
@@ -526,6 +538,13 @@ Examples:
         help='Enable verbose logging'
     )
 
+    parser.add_argument(
+        '--version',
+        action='version',
+        version=f'%(prog)s {__version__}',
+        help='Show the Chronicler version and exit'
+    )
+
     args = parser.parse_args()
 
     # Configure logging (only when run as CLI, not at import time)
@@ -534,6 +553,10 @@ Examples:
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
         force=True
     )
+
+    # Report the version as the first line of every run, so bug reports and
+    # captured logs always identify the build that produced them.
+    logger.info(version_banner())
 
     # Validate input
     if not args.input.exists():

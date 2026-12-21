@@ -115,6 +115,9 @@ processing:
 After completing **Installation & Setup** above (including **Install the package** and **Configuration**), run the post-processing CLI on your result directories (same activated venv you used for `pip install`):
 
 ```bash
+# Print the installed Chronicler version (no input needed)
+python3 -m chronicler.run_postprocessing --version
+
 # Process and export (config is discovered automatically; see Configuration section)
 python3 -m chronicler.run_postprocessing \
     --input /path/to/results \

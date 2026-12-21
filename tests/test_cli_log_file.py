@@ -162,3 +162,23 @@ def test_config_credentials_not_in_log(tmp_path, input_tree):
     content = log.read_text(encoding="utf-8")
     assert secret not in content
     assert str(config) in content  # path is logged, contents are not
+
+
+def test_unwritable_log_location_warns_and_continues(tmp_path, input_tree):
+    # A directory path under a regular file can never be created.
+    blocker = tmp_path / "blocker"
+    blocker.write_text("i am a file", encoding="utf-8")
+    bad_dir = blocker / "sub" / "logs"
+
+    proc = run_cli(input_tree, "--log-dir", str(bad_dir))
+
+    # Exit code driven only by processing results (one failure -> 1)
+    assert proc.returncode == 1
+    assert "PROCESSING SUMMARY" in proc.stdout
+    assert "Log file:" not in proc.stdout
+    combined = proc.stderr + proc.stdout
+    assert "Could not open log file" in combined
+    assert "WARNING" in combined
+
+    # The good result still produced its JSON
+    assert list((tmp_path / "json").glob("*.json"))

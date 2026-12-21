@@ -73,13 +73,23 @@ def setup_file_logging(log_path: Optional[Path]) -> Optional[logging.Handler]:
 
     The file always captures DEBUG records (including tracebacks), while the
     console handler keeps its own level. Returns the handler, or None when
-    log_path is None (file logging disabled).
+    log_path is None or the file cannot be opened (a warning is logged and
+    the run continues with console-only logging).
     """
     if log_path is None:
         return None
 
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
+    except OSError as e:
+        logger.warning(
+            "Could not open log file %s: %s. Continuing without file logging.",
+            log_path,
+            e,
+        )
+        return None
+
     handler.setLevel(logging.DEBUG)
     handler.setFormatter(
         logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -622,8 +632,8 @@ Examples:
 
     # Per-run log file (issue #73): always DEBUG, in addition to the console.
     log_path = resolve_log_path(args)
-    setup_file_logging(log_path)
-    if log_path is not None:
+    file_handler = setup_file_logging(log_path)
+    if file_handler is not None:
         logger.debug(version_banner())
         logger.debug("Command line: %s", sys.argv)
 
@@ -655,7 +665,7 @@ Examples:
             config_provenance,
         )
     config = load_config(config_path if config_path is not None else args.config)
-    if log_path is not None and config_path is not None:
+    if file_handler is not None and config_path is not None:
         logger.debug("Resolved config path: %s (source: %s)", config_path, config_provenance)
 
     # Check if at least one export method is specified
@@ -695,7 +705,7 @@ Examples:
 
     # Print summary
     print(stats.get_summary())
-    if log_path is not None:
+    if file_handler is not None:
         # Keep the full summary in the log file; DEBUG keeps the console clean.
         logger.debug(stats.get_summary())
         print(f"Log file: {log_path.resolve()}")

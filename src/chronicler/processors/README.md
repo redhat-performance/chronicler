@@ -181,23 +181,36 @@ Run:
 
 ### 3. SpecJBB (`specjbb_processor.py`)
 
-**Benchmarks:** Java server performance
+**Benchmarks:** Java server performance (SPECjbb2005)
 
 **Key Features:**
-- Parses multiple transaction rate configurations
-- Extracts critical-jOPS and max-jOPS
-- Stores per-config throughput metrics
+- Parses multiple warehouse configurations (2–16 JVMs' worth of warehouse counts)
+- Extracts Overall-Score and Peak-Throughput (SPECjbb2005 metrics, in Bops)
+- Stores per-warehouse throughput metrics
+- Requires CSV with Start_Date/End_Date columns (ISO 8601)
 
 **Data Structure:**
 ```python
 Run:
   metrics:
-    critical_jops: 123456
-    max_jops: 234567
-    transaction_rates:
-      "0064": {response_time_ms: 2.5, jops: 12345}
-      "0128": {response_time_ms: 3.2, jops: 23456}
+    peak_warehouse_config: 12
+    peak_throughput_bops: 185000
+    overall_score_bops: 170000        # from SPECjbb*.txt report, if present
+    throughput_warehouses_2_bops: 50000
+    throughput_warehouses_4_bops: 95000
+    ...
+  configuration:
+    num_jvms: 1
+    warehouse_configurations: [2, 4, 6, 8, 10, 12, 14, 16]
+  timeseries:
+    sequence_0: {timestamp: ..., metrics: {warehouses: 2, throughput_bops: 50000}}
+    ...
+
+Primary metrics: Overall-Score (Bops), Peak-Throughput (Bops)
 ```
+
+Note: Critical-jOPS and Max-jOPS are SPECjbb2015 metrics and are not
+emitted for SPECjbb2005 results (see issue #68).
 
 ---
 

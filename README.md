@@ -237,7 +237,7 @@ podman run --rm \
 | Pig | Supported | `pig_processor.py` | Processor scheduler efficiency |
 | PyPerf | Supported | `pyperf_processor.py` | 90 Python benchmarks, 5,680 time series points |
 | SPEC CPU 2017 | Supported | `speccpu2017_processor.py` | Compute-intensive performance suite |
-| SpecJBB | Supported | `specjbb_processor.py` | Java business benchmark (Critical/Max-jOPS) |
+| SpecJBB | Supported | `specjbb_processor.py` | Java business benchmark (Overall-Score/Peak-Throughput, Bops) |
 | STREAM | Supported | `streams_processor.py` | Memory bandwidth (Copy, Scale, Add, Triad) |
 | Uperf | Supported | `uperf_processor.py` | Network performance (IOPS, latency, throughput) |
 | HammerDB | Not Supported | - | Database benchmarking (MariaDB, PostgreSQL) |

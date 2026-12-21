@@ -18,7 +18,9 @@ def test_specjbb_processor_multi_metric_extraction(result_dir):
     Processor-level integration test: SpecJBB CSV → parsed runs → Results with 2 primary_metrics.
 
     This demonstrates the complete processing flow for RPOPC-1306.
-    SpecJBB reports Critical-jOPS (overall_score_bops) and Max-jOPS (peak_throughput_bops).
+    SpecJBB reports Overall-Score (overall_score_bops) and Peak-Throughput
+    (peak_throughput_bops). These are SPECjbb2005 metrics; Critical-jOPS and
+    Max-jOPS are SPECjbb2015 concepts and must not be emitted (issue #68).
     """
     # Create realistic SpecJBB CSV with warehouse configurations
     csv_content = """Warehouses,Bops,Numb_JVMs,Start_Date,End_Date
@@ -34,7 +36,7 @@ def test_specjbb_processor_multi_metric_extraction(result_dir):
     csv_path = result_dir / "results_specjbb.csv"
     csv_path.write_text(csv_content)
 
-    # Create .txt file with overall score (Critical-jOPS)
+    # Create .txt file with overall score (Overall-Score)
     txt_content = """SPECjbb2005 Result Report
 
 Test Configuration:
@@ -74,28 +76,30 @@ Throughput      170000
 
     metrics_by_name = {m.name: m for m in results.primary_metrics}
 
-    # Verify both metrics present
-    assert "Critical-jOPS" in metrics_by_name, "Missing Critical-jOPS metric"
-    assert "Max-jOPS" in metrics_by_name, "Missing Max-jOPS metric"
+    # Verify both metrics present (and SPECjbb2015 names absent)
+    assert "Overall-Score" in metrics_by_name, "Missing Overall-Score metric"
+    assert "Peak-Throughput" in metrics_by_name, "Missing Peak-Throughput metric"
+    assert "Critical-jOPS" not in metrics_by_name, "Critical-jOPS is a SPECjbb2015 metric and must not be emitted"
+    assert "Max-jOPS" not in metrics_by_name, "Max-jOPS is a SPECjbb2015 metric and must not be emitted"
 
     # Verify units
-    assert metrics_by_name["Critical-jOPS"].unit == "Bops"
-    assert metrics_by_name["Max-jOPS"].unit == "Bops"
+    assert metrics_by_name["Overall-Score"].unit == "Bops"
+    assert metrics_by_name["Peak-Throughput"].unit == "Bops"
 
     # Verify values
-    # Critical-jOPS = overall_score_bops = 170000 (from .txt file)
-    assert metrics_by_name["Critical-jOPS"].value == 170000
+    # Overall-Score = overall_score_bops = 170000 (from .txt file)
+    assert metrics_by_name["Overall-Score"].value == 170000
 
-    # Max-jOPS = peak_throughput_bops = 185000 (from CSV, warehouses=12)
-    assert metrics_by_name["Max-jOPS"].value == 185000
+    # Peak-Throughput = peak_throughput_bops = 185000 (from CSV, warehouses=12)
+    assert metrics_by_name["Peak-Throughput"].value == 185000
 
 
 def test_specjbb_processor_multi_metric_without_txt_file(result_dir):
     """
     Test primary_metrics extraction when .txt file is missing.
 
-    Should still extract Max-jOPS from CSV peak throughput.
-    Critical-jOPS should be omitted if overall_score is not available.
+    Should still extract Peak-Throughput from CSV peak throughput.
+    Overall-Score should be omitted if overall_score is not available.
     """
     # Create CSV without .txt file
     csv_content = """Warehouses,Bops,Numb_JVMs,Start_Date,End_Date
@@ -120,13 +124,15 @@ def test_specjbb_processor_multi_metric_without_txt_file(result_dir):
 
     # Verify primary_metrics
     assert results.primary_metrics is not None
-    assert len(results.primary_metrics) == 1, "Should have only Max-jOPS when .txt is missing"
+    assert len(results.primary_metrics) == 1, "Should have only Peak-Throughput when .txt is missing"
 
     metrics_by_name = {m.name: m for m in results.primary_metrics}
 
-    # Verify only Max-jOPS is present
-    assert "Max-jOPS" in metrics_by_name, "Missing Max-jOPS metric"
-    assert "Critical-jOPS" not in metrics_by_name, "Critical-jOPS should be omitted without .txt file"
+    # Verify only Peak-Throughput is present
+    assert "Peak-Throughput" in metrics_by_name, "Missing Peak-Throughput metric"
+    assert "Overall-Score" not in metrics_by_name, "Overall-Score should be omitted without .txt file"
+    assert "Critical-jOPS" not in metrics_by_name
+    assert "Max-jOPS" not in metrics_by_name
 
-    # Verify Max-jOPS value
-    assert metrics_by_name["Max-jOPS"].value == 135000
+    # Verify Peak-Throughput value
+    assert metrics_by_name["Peak-Throughput"].value == 135000

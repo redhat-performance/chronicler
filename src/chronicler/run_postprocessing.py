@@ -22,14 +22,16 @@ Usage:
 
 import argparse
 import logging
+import os
 import sys
 
+from . import version_banner
 from .config_discovery import resolve_export_config_path
 import traceback
 import yaml
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional, Any
-from datetime import datetime
+from datetime import datetime, timezone
 
 # Import all processors
 from .processors.coremark_processor import CoreMarkProcessor
@@ -463,6 +465,113 @@ def process_result_directory(
     }
 
 
+LOG_FORMAT = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+
+
+def default_log_dir() -> Path:
+    """Return default per-run log directory ($XDG_STATE_HOME/chronicler/logs or ~/.local/state/chronicler/logs)."""
+    xdg_state = os.environ.get("XDG_STATE_HOME", "").strip()
+    base = Path(xdg_state) if xdg_state else Path.home() / ".local" / "state"
+    return base / "chronicler" / "logs"
+
+
+def generate_log_filename(now: Optional[datetime] = None, pid: Optional[int] = None) -> str:
+    """Return a UTC timestamped per-run log filename."""
+    stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+    return f"chronicler_{stamp}_{pid if pid is not None else os.getpid()}.log"
+
+
+def resolve_log_file_path(
+    log_file: Optional[Path] = None,
+    log_dir: Optional[Path] = None,
+    no_log_file: bool = False,
+) -> Optional[Path]:
+    """Resolve the per-run log file path using CLI and env precedence.
+
+    Order:
+      1. --no-log-file disables file logging (overrides all other options).
+      2. --log-file PATH uses that exact path.
+      3. --log-dir DIR creates a timestamped log inside DIR.
+      4. CHRONICLER_LOG_DIR env var creates a timestamped log inside that dir.
+      5. Default: $XDG_STATE_HOME/chronicler/logs (or ~/.local/state/chronicler/logs).
+    """
+    if no_log_file:
+        return None
+    if log_file is not None:
+        return log_file
+    if log_dir is not None:
+        return log_dir / generate_log_filename()
+    env_dir = os.environ.get("CHRONICLER_LOG_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir) / generate_log_filename()
+    return default_log_dir() / generate_log_filename()
+
+
+def configure_logging(
+    verbose: bool = False,
+    log_file_path: Optional[Path] = None,
+) -> Tuple[Optional[Path], Optional[logging.FileHandler]]:
+    """Configure console (stderr) and optional per-run DEBUG file logging.
+
+    Resets existing root handlers for clean CLI runs and test isolation.
+    Never aborts if the log file cannot be opened; logs a console warning instead.
+    """
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        root.removeHandler(handler)
+        try:
+            handler.close()
+        except Exception:
+            pass
+
+    formatter = logging.Formatter(LOG_FORMAT)
+    console_handler = logging.StreamHandler(sys.stderr)
+    console_handler.setLevel(logging.DEBUG if verbose else logging.INFO)
+    console_handler.setFormatter(formatter)
+
+    root.setLevel(logging.DEBUG)
+    root.addHandler(console_handler)
+
+    if log_file_path is None:
+        return None, None
+
+    try:
+        resolved = log_file_path.expanduser().resolve()
+        resolved.parent.mkdir(parents=True, exist_ok=True)
+        file_handler = logging.FileHandler(resolved, mode="w", encoding="utf-8")
+        file_handler.setLevel(logging.DEBUG)
+        file_handler.setFormatter(formatter)
+        file_handler.stream.write(f"{version_banner()}\n")
+        file_handler.stream.write(f"Command: {' '.join(sys.argv)}\n")
+        file_handler.flush()
+        root.addHandler(file_handler)
+        return resolved, file_handler
+    except OSError as exc:
+        logger.warning(
+            "Could not open log file %s (%s); continuing with console logging only",
+            log_file_path,
+            exc,
+        )
+        return None, None
+
+
+def _write_log_file_text(file_handler: Optional[logging.FileHandler], text: str) -> None:
+    """Append a plain text block (e.g. header metadata or processing summary) to the log file."""
+    if file_handler is None or file_handler.stream is None:
+        return
+    try:
+        file_handler.acquire()
+        try:
+            file_handler.stream.write(text)
+            if not text.endswith("\n"):
+                file_handler.stream.write("\n")
+            file_handler.flush()
+        finally:
+            file_handler.release()
+    except OSError:
+        pass
+
+
 def main():
     """Main entry point"""
     parser = argparse.ArgumentParser(
@@ -526,29 +635,66 @@ Examples:
         help='Enable verbose logging'
     )
 
+    parser.add_argument(
+        '--log-file',
+        type=Path,
+        metavar='PATH',
+        help='Write per-run DEBUG log to this exact file path (overrides --log-dir and CHRONICLER_LOG_DIR)'
+    )
+
+    parser.add_argument(
+        '--log-dir',
+        type=Path,
+        metavar='DIR',
+        help='Write per-run DEBUG log into this directory (overrides CHRONICLER_LOG_DIR)'
+    )
+
+    parser.add_argument(
+        '--no-log-file',
+        action='store_true',
+        help='Disable writing a per-run log file (console logging only)'
+    )
+
     args = parser.parse_args()
 
     # Configure logging (only when run as CLI, not at import time)
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-        force=True
+    target_log_path = resolve_log_file_path(
+        log_file=args.log_file,
+        log_dir=args.log_dir,
+        no_log_file=args.no_log_file,
     )
+    active_log_path, file_handler = configure_logging(
+        verbose=args.verbose,
+        log_file_path=target_log_path,
+    )
+
+    def _finish(exit_code: int) -> None:
+        if active_log_path is not None:
+            print(f"Log file: {active_log_path}")
+        if file_handler is not None:
+            root = logging.getLogger()
+            root.removeHandler(file_handler)
+            file_handler.close()
+        sys.exit(exit_code)
 
     # Validate input
     if not args.input.exists():
         logger.error(f"Input path does not exist: {args.input}")
-        sys.exit(1)
+        _finish(1)
 
     # Load configuration (discovery when --config omitted)
     config_path, config_provenance = resolve_export_config_path(args.config)
+    _write_log_file_text(
+        file_handler,
+        f"Config: {config_path if config_path is not None else 'none'} (source: {config_provenance})\n",
+    )
     if args.config is not None:
         if not config_path.is_file():
             logger.error(
                 "Config path does not exist or is not a file: %s",
                 config_path,
             )
-            sys.exit(1)
+            _finish(1)
     elif config_provenance == "none":
         logger.warning(
             "No export configuration file found. OpenSearch defaults apply unless you set "
@@ -575,7 +721,7 @@ Examples:
 
     if not result_dirs:
         logger.error("No result directories found")
-        sys.exit(1)
+        _finish(1)
 
     logger.info(f"Found {len(result_dirs)} result directory(ies)")
     logger.info("")
@@ -599,17 +745,19 @@ Examples:
 
         logger.info("")
 
-    # Print summary
-    print(stats.get_summary())
+    # Print summary and write it into the per-run log file as well
+    summary_text = stats.get_summary()
+    print(summary_text)
+    _write_log_file_text(file_handler, summary_text)
 
     # Exit with appropriate code
     if stats.failed > 0:
-        sys.exit(1)
+        _finish(1)
     elif stats.successful == 0:
         logger.error("No benchmarks were successfully processed")
-        sys.exit(1)
+        _finish(1)
     else:
-        sys.exit(0)
+        _finish(0)
 
 
 if __name__ == '__main__':

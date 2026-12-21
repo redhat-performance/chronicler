@@ -22,6 +22,7 @@ Usage:
 
 import argparse
 import logging
+import os
 import sys
 
 from .config_discovery import resolve_export_config_path
@@ -29,7 +30,7 @@ import traceback
 import yaml
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional, Any
-from datetime import datetime
+from datetime import datetime, timezone
 
 # Import all processors
 from .processors.coremark_processor import CoreMarkProcessor
@@ -57,6 +58,44 @@ from .exporters.horreum_exporter import HorreumExporter
 
 
 logger = logging.getLogger(__name__)
+
+
+def _auto_log_path(log_dir: Path) -> Path:
+    """Build chronicler_<UTC timestamp>_<pid>.log inside log_dir."""
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return log_dir / f"chronicler_{timestamp}_{os.getpid()}.log"
+
+
+def resolve_log_path(args: argparse.Namespace) -> Optional[Path]:
+    """
+    Decide where this run's log file goes.
+
+    Precedence (issue #73):
+      1. --no-log-file: no log file
+      2. --log-file PATH: exact file path
+      3. --log-dir DIR: directory for an auto-generated filename
+      4. CHRONICLER_LOG_DIR env var: same as --log-dir
+      5. Default: $XDG_STATE_HOME/chronicler/logs (or
+         ~/.local/state/chronicler/logs), auto-generated filename
+    """
+    if getattr(args, "no_log_file", False):
+        return None
+
+    log_file = getattr(args, "log_file", None)
+    if log_file is not None:
+        return Path(log_file)
+
+    log_dir = getattr(args, "log_dir", None)
+    if log_dir is None:
+        env_dir = os.environ.get("CHRONICLER_LOG_DIR", "")
+        if env_dir:
+            log_dir = Path(env_dir)
+        else:
+            xdg_state = os.environ.get("XDG_STATE_HOME", "")
+            state_base = Path(xdg_state) if xdg_state else Path.home() / ".local" / "state"
+            log_dir = state_base / "chronicler" / "logs"
+
+    return _auto_log_path(Path(log_dir))
 
 
 # Processor registry - maps test names to processor classes

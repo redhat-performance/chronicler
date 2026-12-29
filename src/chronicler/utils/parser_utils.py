@@ -357,15 +357,18 @@ def parse_status_file(file_path: str) -> str:
     Returns:
         Status string (uppercase)
     """
-    content = read_file_content(file_path).strip().upper()
+    # A report can contain one status per run (e.g. repeated "Ran" in streams).
+    statuses = set()
+    for line in read_file_content(file_path).splitlines():
+        status = line.strip().upper()
+        if status in ('FAIL', 'FAILED', 'ERROR'):
+            return 'FAIL'
+        if status in ('RAN', 'PASSED', 'SUCCESS'):
+            status = 'PASS'
+        if status:
+            statuses.add(status)
 
-    # Map common status values
-    if content in ['RAN', 'PASS', 'PASSED', 'SUCCESS']:
-        return 'PASS'
-    elif content in ['FAIL', 'FAILED', 'ERROR']:
-        return 'FAIL'
-    else:
-        return content if content else 'UNKNOWN'
+    return statuses.pop() if len(statuses) == 1 else 'UNKNOWN'
 
 
 # Helper functions

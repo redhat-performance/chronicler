@@ -370,20 +370,15 @@ class BaseProcessor(ABC):
         extracted = self.archive_handler.extract_result_archive(str(result_zip))
         self.extracted_data = extracted
 
-        # Parse test_results_report for status
-        status_file = extracted['files'].get('test_results_report')
-        status = parse_status_file(status_file) if status_file else "UNKNOWN"
-
-        # Parse runs (implemented by subclass)
         runs = self.parse_runs(extracted)
+        run_statuses = {r.status for r in (runs or {}).values() if hasattr(r, 'status')}
 
-        # If no test_results_report, derive status from run statuses
-        if status == "UNKNOWN" and runs:
-            run_statuses = [r.status for r in runs.values() if hasattr(r, 'status')]
-            if run_statuses and all(s == "PASS" for s in run_statuses):
-                status = "PASS"
-            elif any(s == "FAIL" for s in run_statuses):
-                status = "FAIL"
+        # Passing runs can fill in a missing or blank report, but cannot override UNKNOWN.
+        fallback = "PASS" if run_statuses == {"PASS"} else "UNKNOWN"
+        status_file = extracted['files'].get('test_results_report')
+        status = parse_status_file(status_file, default=fallback) if status_file else fallback
+        if status == "UNKNOWN" and "FAIL" in run_statuses:
+            status = "FAIL"
 
         # Calculate overall statistics
         overall_stats = self._calculate_overall_statistics(runs)

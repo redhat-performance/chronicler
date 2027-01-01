@@ -345,7 +345,7 @@ def read_file_content(file_path: str) -> str:
         return ""
 
 
-def parse_status_file(file_path: str) -> str:
+def parse_status_file(file_path: str, *, default: str = 'UNKNOWN') -> str:
     """
     Parse simple status files (test_results_report, etc.)
 
@@ -353,6 +353,7 @@ def parse_status_file(file_path: str) -> str:
 
     Args:
         file_path: Path to status file
+        default: Status to use when the report has no nonblank lines
 
     Returns:
         Status string (uppercase)
@@ -368,6 +369,8 @@ def parse_status_file(file_path: str) -> str:
         if status:
             statuses.add(status)
 
+    if not statuses:
+        return default
     return statuses.pop() if len(statuses) == 1 else 'UNKNOWN'
 
 
